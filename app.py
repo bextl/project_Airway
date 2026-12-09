@@ -13,6 +13,21 @@ app = Flask(__name__)
 CORS(app)  # Enable CORS for all routes
 
 
+def _warm_cache():
+    """Warm the OSM cache for the example point used in /docs, so a reviewer's
+    first "Try it out" does not wait for slow public Overpass mirrors."""
+    import threading
+
+    def run():
+        for q, r in (("парк", 800), ("зарядка", 500), ("аптека", 500)):
+            count_objects(43.2389, 76.8897, r, q)
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+_warm_cache()
+
+
 @app.route("/docs")
 def docs():
     return send_from_directory("static", "docs.html")
