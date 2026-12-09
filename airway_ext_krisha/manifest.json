@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "AirWay: воздух и инфраструктура у квартиры",
+  "version": "2.0",
+  "description": "Качество воздуха (Алматы) и объекты рядом для объявлений о недвижимости. Учебный проект команды AirWay.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["https://krisha.kz/*"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": { "48": "./assets/images/air_q_ext_window1.png" }
+  },
+  "icons": { "48": "./assets/images/air_q_ext_window1.png" },
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
+}

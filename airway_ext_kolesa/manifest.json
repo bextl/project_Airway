@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "AirWay: экологичность автомобиля",
+  "version": "2.0",
+  "description": "Оценка выбросов автомобиля по объявлению. Учебный проект команды AirWay; требует OPENAI_API_KEY на backend.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "48": "./assets/images/car48.png"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "host_permissions": [
+    "https://kolesa.kz/*"
+  ],
+  "icons": {
+    "48": "./assets/images/car48.png"
+  }
+}

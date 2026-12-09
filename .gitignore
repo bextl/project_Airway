@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.idea/
+src/assets/reports/**/*.png
+src/assets/reports/**/*.pdf
+!src/assets/reports/**/.gitkeep
