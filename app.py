@@ -5,6 +5,8 @@ from flask import Flask, request, jsonify, send_from_directory, send_file, Respo
 from src.back_krisha import *
 from src.plotter import *
 from flask_cors import CORS
+from concurrent.futures import ThreadPoolExecutor
+from src.osm import count_objects
 
 app = Flask(__name__)
 CORS(app)  # Enable CORS for all routes
@@ -94,24 +96,11 @@ def analyze_krisha():
         if aq_index_numeric_saved >= 90:
             result['aq_index_numeric'] = "Опасная"
 
-        two_gis_key = None  # 2GIS replaced by OpenStreetMap, no key needed
-        parks = make_2gis_request_and_return_object_count(
-        two_gis_key,
-            new_coords['Latitude'],
-            new_coords['Longitude'],
-            "adm_div",
-            800,
-            "парк"
-        )
-
-        ev_chargers = make_2gis_request_and_return_object_count(
-            two_gis_key,
-            new_coords['Latitude'],
-            new_coords['Longitude'],
-            "",
-            500,
-            "зарядка для автомобиля"
-        )
+        # parks and EV chargers are fetched in parallel from OpenStreetMap
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_parks = pool.submit(count_objects, new_coords['Latitude'], new_coords['Longitude'], 800, "парк")
+            f_ev = pool.submit(count_objects, new_coords['Latitude'], new_coords['Longitude'], 500, "зарядка")
+            parks, ev_chargers = f_parks.result(), f_ev.result()
 
         ## missing the numeric number of aq
         result.update({"aq_index_numeric_int": aq_index_numeric_saved,
