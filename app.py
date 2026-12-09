@@ -1,3 +1,4 @@
+import os
 import base64
 from io import BytesIO
 
@@ -12,6 +13,21 @@ app = Flask(__name__)
 CORS(app)  # Enable CORS for all routes
 
 
+@app.route("/docs")
+def docs():
+    return send_from_directory("static", "docs.html")
+
+
+@app.route("/openapi.yaml")
+def openapi_spec():
+    return send_from_directory("static", "openapi.yaml", mimetype="application/yaml")
+
+
+@app.route("/")
+def index():
+    return send_from_directory("static", "docs.html")
+
+
 @app.route("/privacy")
 def privacy():
     return send_from_directory("static", "privacy.html")
@@ -23,6 +39,8 @@ def health():
 
 @app.route("/analyze/kolesa", methods=["POST"])
 def analyze_kolesa():
+    if not os.getenv('OPENAI_API_KEY'):
+        return jsonify({"error": "LLM unavailable: OPENAI_API_KEY is not set on this server"}), 503
     try:
 
         data = request.json
@@ -79,12 +97,21 @@ def analyze_krisha():
         if not coordinates:
             return jsonify({"error": "Coordinates missing"}), 400
 
-        new_coords = {'Latitude': coordinates.pop('lat'), 'Longitude': coordinates.pop('lon')}
+        try:
+            lat, lon = float(coordinates['lat']), float(coordinates['lon'])
+        except (KeyError, TypeError, ValueError):
+            return jsonify({"error": "coords must contain numeric lat and lon"}), 400
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return jsonify({"error": "coords out of range"}), 400
+        new_coords = {'Latitude': lat, 'Longitude': lon}
 
         result = access_metrics(new_coords)
 
         result['latitude'] = new_coords['Latitude']
         result['longitude'] = new_coords['Longitude']
+        # Sensor data exists only for Almaty; elsewhere the nearest sensor is far away
+        result['air_available'] = bool(43.0 < lat < 43.45 and 76.6 < lon < 77.2)
+        result['air_data_source'] = "Sergek sensors snapshot, 2024"
 
         aq_index_numeric_saved = result['aq_index_numeric']
 
@@ -122,7 +149,12 @@ def analyze_krisha():
 def get_krisha_report():
     try:
 
-        data = request.json.get('data', {})
+        data = (request.json or {}).get('data', {})
+        required = ['latitude', 'longitude', 'aq_index_numeric_int', 'aq_index_color', 'color_pm25',
+                    'color_pm10', 'color_co', 'pm25', 'pm10', 'co']
+        missing = [k for k in required if k not in data]
+        if missing:
+            return jsonify({"error": "missing fields in data", "fields": missing}), 400
 
        # text_for_report = generate_gpt_apartment_report(data)
         image_base64 = test_generate_report_for_an_apartment(
@@ -182,6 +214,12 @@ def find_objects():
         return jsonify({"error": "Coordinates missing"}), 400
     object_to_search = data.get('objectType')
     distance = data.get('distance')
+    try:
+        distance = int(distance)
+    except (TypeError, ValueError):
+        return jsonify({"error": "distance must be an integer (meters)"}), 400
+    if not 50 <= distance <= 3000:
+        return jsonify({"error": "distance must be between 50 and 3000 meters"}), 400
 
 
     two_gis_key = None

@@ -1,0 +1,274 @@
+openapi: 3.0.3
+info:
+  title: AirWay API
+  version: "2.0.0"
+  description: |
+    **AirWay** — сервис, который по координатам квартиры из объявления на krisha.kz
+    оценивает загрязнённость воздуха и считает объекты рядом. Этим API пользуется
+    расширение Chrome AirWay, а здесь его можно вызвать напрямую.
+
+    ### Как читать эту страницу
+    Каждый запрос описан так же, как в уроке про API:
+    * **адрес (API address)** — сервер, указан в блоке *Servers* ниже;
+    * **endpoint** — путь и метод, например `POST /analyze/krisha`;
+    * **request** — что передаём (раздел *Request body*);
+    * **response** — что получаем, включая ошибки (раздел *Responses*).
+
+    ### Попробовать за минуту
+    1. Откройте `POST /analyze/krisha` → **Try it out** → **Execute**. В примере уже стоят координаты в Алматы.
+    2. Скопируйте ответ целиком.
+    3. Откройте `POST /get_krisha_report` → **Try it out**, вставьте ответ внутрь `{"data": ...}` → **Execute**. Придёт отчёт-картинка в base64.
+
+    ### Ограничения
+    * Данные о воздухе — **выгрузка датчиков Sergek 2024 года**, только Алматы. Это не текущие замеры
+      и не официальный индекс AQI: индекс считается по формуле команды `0.5·PM2.5 + 0.3·PM10 + 0.2·CO`.
+    * Объекты рядом считаются по открытым данным **OpenStreetMap** (Overpass API). Публичные серверы Overpass
+      бывают перегружены, поэтому первый запрос для новой точки может идти 10–30 секунд; повторный берётся из кэша.
+    * Сервер на бесплатном тарифе Render: после простоя первый запрос может идти около минуты.
+
+    Учебный проект команды AirWay (2-е место, Almaty Ecology Tech Challenge 2024). Не связан с krisha.kz и Kolesa Group.
+    Код: [github.com/bextl/project_Airway](https://github.com/bextl/project_Airway) ·
+    [Политика конфиденциальности](/privacy)
+servers:
+  - url: /
+    description: Этот сервер (airway-backend на Render)
+tags:
+  - name: Krisha
+    description: Квартиры — то, чем пользуется расширение AirWay
+  - name: Сервис
+    description: Служебные эндпоинты
+  - name: Kolesa (архив 2024)
+    description: Анализ машин из версии 2024 года. Требует ключ OpenAI, на демо-сервере отключён и честно отвечает 503.
+paths:
+  /analyze/krisha:
+    post:
+      tags: [Krisha]
+      summary: Оценка воздуха и объектов рядом по координатам квартиры
+      description: |
+        **Бизнес-процесс:** пользователь открыл объявление и нажал AirWay — расширение достаёт из страницы
+        координаты и отправляет их сюда.
+
+        **Что делает сервер:** находит ближайший датчик Sergek (формула haversine), считает индекс загрязнения
+        и параллельно спрашивает у OpenStreetMap число парков в радиусе 800 м и зарядок для электромобилей в радиусе 500 м.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoordsRequest'
+            examples:
+              almaty:
+                summary: Квартира в Алматы (центр)
+                value: { "coords": { "lat": 43.2389, "lon": 76.8897 } }
+              astana:
+                summary: Квартира в Астане (данных о воздухе нет)
+                value: { "coords": { "lat": 51.1282, "lon": 71.4307 } }
+      responses:
+        '200':
+          description: Оценка готова
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnalyzeResponse' }
+              example:
+                aq_index_numeric: "Чистый воздух"
+                aq_index_numeric_int: 36
+                aq_index_color: [161, 219, 0]
+                pm25: 40
+                pm10: 42
+                co: 18
+                color_pm25: [161, 219, 0]
+                color_pm10: [161, 219, 0]
+                color_co: [67, 166, 0]
+                num_of_parks: 3
+                num_of_ev_chargers: 1
+                latitude: 43.2389
+                longitude: 76.8897
+                air_available: true
+                air_data_source: "Sergek sensors snapshot, 2024"
+        '400':
+          description: Нет координат или они не числа
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { "error": "coords must contain numeric lat and lon" }
+        '500':
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /get_krisha_report:
+    post:
+      tags: [Krisha]
+      summary: Отчёт-картинка по результату анализа
+      description: |
+        **Бизнес-процесс:** пользователь нажал «Просмотреть подробный отчёт».
+
+        **Request:** ответ `POST /analyze/krisha` целиком, вложенный в поле `data`.
+        **Response:** PNG-картинка в base64 — её расширение открывает в новой вкладке.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { $ref: '#/components/schemas/AnalyzeResponse' }
+            example:
+              data:
+                aq_index_numeric: "Чистый воздух"
+                aq_index_numeric_int: 36
+                aq_index_color: [161, 219, 0]
+                pm25: 40
+                pm10: 42
+                co: 18
+                color_pm25: [161, 219, 0]
+                color_pm10: [161, 219, 0]
+                color_co: [67, 166, 0]
+                num_of_parks: 3
+                num_of_ev_chargers: 1
+                latitude: 43.2389
+                longitude: 76.8897
+      responses:
+        '200':
+          description: Отчёт готов
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  report_image:
+                    type: string
+                    format: byte
+                    description: PNG в base64
+        '400':
+          description: В `data` не хватает полей
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { "error": "missing fields in data", "fields": ["pm25", "co"] }
+        '500':
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /find_objects:
+    post:
+      tags: [Krisha]
+      summary: Сколько объектов выбранного типа рядом
+      description: |
+        **Бизнес-процесс:** блок «Инфраструктура» в расширении — пользователь выбирает, что искать и как близко.
+
+        Допустимые `objectType`: `школа`, `детский сад`, `магазин`, `аптека`, `больница`, `поликлиника`,
+        `остановка`, `кафе`, `спортзал`, `парк`, `банкомат`, `зарядка`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [coords, objectType, distance]
+              properties:
+                coords: { $ref: '#/components/schemas/Coords' }
+                objectType:
+                  type: string
+                  description: Что искать (по-русски)
+                  example: аптека
+                distance:
+                  type: integer
+                  minimum: 50
+                  maximum: 3000
+                  description: Радиус поиска в метрах
+                  example: 500
+            example: { "coords": { "lat": 43.2389, "lon": 76.8897 }, "objectType": "аптека", "distance": 500 }
+      responses:
+        '200':
+          description: Число найденных объектов
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: { type: integer, example: 4 }
+        '400':
+          description: Нет координат или неверный радиус
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { "error": "distance must be between 50 and 3000 meters" }
+        '503':
+          description: |
+            Неизвестная категория или OpenStreetMap не ответил ни через одно зеркало.
+            Это продуктовое решение: лучше честно сказать «нет данных», чем показать 0.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { "error": "Unknown category or map service unavailable" }
+  /health:
+    get:
+      tags: [Сервис]
+      summary: Проверка, что сервер жив
+      responses:
+        '200':
+          description: Сервер работает
+          content:
+            application/json:
+              example: { "status": "ok" }
+  /analyze/kolesa:
+    post:
+      tags: [Kolesa (архив 2024)]
+      summary: Экологичность машины по HTML страницы объявления
+      description: |
+        В версии 2024 года выбросы (CO2, NOx, SO2, PM2.5) оценивал GPT-4 по марке и году — это оценка модели,
+        а не справочные данные. Поэтому на демо-сервере ключ OpenAI не задан и эндпоинт отвечает 503.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                html: { type: string, description: HTML страницы объявления kolesa.kz }
+      responses:
+        '200': { description: Оценка выбросов и альтернативы }
+        '503':
+          description: LLM недоступна на этом сервере
+          content:
+            application/json:
+              example: { "error": "LLM unavailable: OPENAI_API_KEY is not set on this server" }
+components:
+  schemas:
+    Coords:
+      type: object
+      required: [lat, lon]
+      properties:
+        lat: { type: number, description: Широта, example: 43.2389 }
+        lon: { type: number, description: Долгота, example: 76.8897 }
+    CoordsRequest:
+      type: object
+      required: [coords]
+      properties:
+        coords: { $ref: '#/components/schemas/Coords' }
+    AnalyzeResponse:
+      type: object
+      properties:
+        aq_index_numeric: { type: string, description: 'Уровень загрязнения словами: Чистый воздух, Минимальная, Средняя, Повышенная, Высокая, Опасная' }
+        aq_index_numeric_int: { type: integer, description: Индекс по формуле команды }
+        aq_index_color: { type: array, items: { type: integer }, description: Цвет уровня в RGB }
+        pm25: { type: number, description: 'Мелкие взвешенные частицы до 2,5 мкм, мкг/м³' }
+        pm10: { type: number, description: 'Взвешенные частицы до 10 мкм, мкг/м³' }
+        co: { type: number, description: 'Угарный газ, ppm' }
+        color_pm25: { type: array, items: { type: integer } }
+        color_pm10: { type: array, items: { type: integer } }
+        color_co: { type: array, items: { type: integer } }
+        num_of_parks: { type: integer, nullable: true, description: 'Парки в радиусе 800 м; null — карта не ответила' }
+        num_of_ev_chargers: { type: integer, nullable: true, description: 'Зарядки в радиусе 500 м; null — карта не ответила' }
+        latitude: { type: number }
+        longitude: { type: number }
+        air_available: { type: boolean, description: 'false — точка вне Алматы, показатели воздуха к ней не относятся' }
+        air_data_source: { type: string }
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        fields: { type: array, items: { type: string } }
