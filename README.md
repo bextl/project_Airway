@@ -17,7 +17,7 @@
 2. На render.com: New → Blueprint → выберите репозиторий. Render прочитает `render.yaml`.
 3. Переменная `OPENAI_API_KEY` нужна только для Kolesa. Для Krisha оставьте её пустой.
 4. После деплоя откройте `https://<ваш-сервис>.onrender.com/health`, ответ должен быть `{"status":"ok"}`.
-5. Если адрес сервиса отличается от `https://airway-backend.onrender.com`, поменяйте его в `airway_ext_krisha/config.js`.
+5. Если адрес сервиса отличается от `https://airway-backend-atq9.onrender.com`, поменяйте его в `airway_ext_krisha/config.js`.
 
 Бесплатный сервис Render засыпает после простоя: первый запрос после паузы идёт около минуты.
 
