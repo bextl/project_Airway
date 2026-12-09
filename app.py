@@ -12,6 +12,11 @@ app = Flask(__name__)
 CORS(app)  # Enable CORS for all routes
 
 
+@app.route("/privacy")
+def privacy():
+    return send_from_directory("static", "privacy.html")
+
+
 @app.route("/health")
 def health():
     return jsonify(status="ok")
