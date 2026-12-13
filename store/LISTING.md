@@ -22,7 +22,9 @@ AirWay помогает оценить окружение квартиры пр�
 • Объекты рядом считаются по открытым данным OpenStreetMap и могут быть неполными.
 • Расширение работает только на krisha.kz и только по вашему нажатию.
 
-AirWay — учебный проект команды студентов (2-е место на Almaty Ecology Tech Challenge 2024). Не связан с krisha.kz и Kolesa Group.
+AirWay — учебный проект команды студентов (2-е место на Almaty Ecology Tech Challenge 2024). Это версия 2.0: прежнее расширение команды «Krisha Listing Analyzer» больше не поддерживается, его сервер отключён. Код: github.com/bextl/project_Airway.
+
+Не связан с krisha.kz и Kolesa Group.
 
 **Категория:** Tools (Инструменты)
 **Язык:** Русский
