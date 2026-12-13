@@ -5,7 +5,9 @@ Public Overpass servers are often overloaded, so for Almaty (the only city with
 air-quality data) the server downloads all needed objects once in the background
 and counts them locally. Other cities fall back to a live Overpass query.
 """
+import json
 import math
+import os
 import threading
 import time
 from functools import lru_cache
@@ -82,14 +84,14 @@ def _overpass(ql, timeout):
 # ---------- Almaty: local copy of OSM objects ----------
 
 _ALMATY = {}           # tag -> {(type, id): (lat, lon)}
-_ALMATY_STATUS = {"loaded_tags": 0, "total_tags": len(ALL_TAGS), "objects": 0, "updated_at": None}
+_ALMATY_STATUS = {"loaded_tags": 0, "total_tags": len(ALL_TAGS), "objects": 0, "updated_at": None, "source": None}
 _LOCK = threading.Lock()
 
 
 def _load_tag(tag):
     s, w, n, e = ALMATY_BBOX
-    ql = f"[out:json][timeout:120];nwr[{tag}]({s},{w},{n},{e});out skel center qt;"
-    data = _overpass(ql, 120)
+    ql = f"[out:json][timeout:90];nwr[{tag}]({s},{w},{n},{e});out skel center qt;"
+    data = _overpass(ql, 60)
     if data is None:
         return False
     pts = {}
@@ -103,10 +105,34 @@ def _load_tag(tag):
         _ALMATY_STATUS["loaded_tags"] = len(_ALMATY)
         _ALMATY_STATUS["objects"] = sum(len(v) for v in _ALMATY.values())
         _ALMATY_STATUS["updated_at"] = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+        _ALMATY_STATUS["source"] = "live"
     return True
 
 
+SNAPSHOT_PATH = os.path.join(os.path.dirname(__file__), "assets", "datasets", "almaty_osm.json")
+
+
+def _load_snapshot():
+    """Load the OSM snapshot bundled with the repo, so counts work right after
+    a restart even when every Overpass mirror is down."""
+    try:
+        with open(SNAPSHOT_PATH, encoding="utf-8") as f:
+            snap = json.load(f)
+    except (OSError, ValueError) as e:
+        print(f"OSM snapshot not loaded: {e}")
+        return
+    with _LOCK:
+        for tag, items in snap.get("data", {}).items():
+            _ALMATY[tag] = {key: (lat, lon) for key, lat, lon in items}
+        _ALMATY_STATUS["loaded_tags"] = len(_ALMATY)
+        _ALMATY_STATUS["objects"] = sum(len(v) for v in _ALMATY.values())
+        _ALMATY_STATUS["updated_at"] = snap.get("updated_at", "snapshot")
+        _ALMATY_STATUS["source"] = "snapshot"
+    print(f"OSM snapshot loaded: {_ALMATY_STATUS['objects']} objects")
+
+
 def _loader():
+    time.sleep(24 * 3600 if _ALMATY_STATUS.get("source") == "snapshot" else 0)
     while True:
         pending = list(ALL_TAGS)
         delay = 30
@@ -119,6 +145,7 @@ def _loader():
 
 
 def start_almaty_preload():
+    _load_snapshot()
     threading.Thread(target=_loader, daemon=True, name="osm-almaty-preload").start()
 
 
