@@ -8,9 +8,6 @@
     "scripting",
     "storage"
   ],
-  "host_permissions": [
-    "https://krisha.kz/*"
-  ],
   "background": {
     "service_worker": "background.js"
   },
