@@ -299,7 +299,7 @@ def test_generate_report_for_an_apartment(
 
     drawCertificate.text((125, 1090), "CO", font=labelFont, fill=(185, 0, 0))
     drawCertificate.text((410, 1090), f"{co} ppm", font=labelFont, fill=(0, 0, 0))
-    drawCertificate.text((50, 1160), "Концентрация вредных мооноксида \n углерода содержащегося \n в воздухе", font=metricDescriptionFont, fill=(0, 0, 0))
+    drawCertificate.text((50, 1160), "Концентрация вредного монооксида \n углерода содержащегося \n в воздухе", font=metricDescriptionFont, fill=(0, 0, 0))
 
     if aqIndex <= 40:
 
@@ -381,25 +381,25 @@ def test_generate_report_for_an_apartment(
     park_width = int(park_icon.width * 2)
     park_height = int(park_icon.height * 2)
     park_icon.thumbnail((park_width, park_height))
-    template.paste(park_icon, (620, 1280))
+    template.paste(park_icon, (620, 1200))
 
     print(Rpm25, Gpm25, Bpm25)
     print(park_num)
 
     # issue is here
-    drawCertificate.text((740, 1275), f"{park_num if park_num is not None else 'н/д'}", font=aqFont, fill=(0, 153, 0))
+    drawCertificate.text((740, 1195), f"{park_num if park_num is not None else 'н/д'}", font=aqFont, fill=(0, 153, 0))
 
 
     drawCertificate.text(
-        (320, 1415), "Парки в 10 минутах ходьбы (800 м)", font=textFont, fill=(0, 0, 0))
+        (320, 1330), "Парки в 10 минутах ходьбы (800 м)", font=textFont, fill=(0, 0, 0))
 
     charger_icon = Image.open("./src/assets/img/icons_for_report/charger_icon.png")
 
-    template.paste(charger_icon, (620, 1480))
-    drawCertificate.text((740, 1475), f"{charger_num if charger_num is not None else 'н/д'}", font=aqFont, fill=(0, 153, 0))
+    template.paste(charger_icon, (620, 1385))
+    drawCertificate.text((740, 1380), f"{charger_num if charger_num is not None else 'н/д'}", font=aqFont, fill=(0, 153, 0))
 
     drawCertificate.text(
-        (210, 1615), "Зарядки для эл. мобилей поблизости (500m)", font=textFont, fill=(0, 0, 0))
+        (170, 1515), "Зарядки для электромобилей поблизости (500 м)", font=textFont, fill=(0, 0, 0))
 
     drawCertificate.text((40, drawCertificate.im.size[1] - 45), "Данные: выгрузка датчиков Sergek (2024), карта: OpenStreetMap", font=ImageFont.truetype('./src/assets/font/FreeMonoBold.ttf', 24), fill=(90, 90, 90))
     template.save(pathToSave)
