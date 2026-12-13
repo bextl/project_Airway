@@ -1,3 +1,6 @@
+// Bump to invalidate results cached by older versions of the extension
+const CACHE_VERSION = 3;
+
 document.addEventListener('DOMContentLoaded', async function () {
   const hasSavedResult = await displaySavedResult();
   document.getElementById('viewReport').addEventListener('click', viewReport);
@@ -57,8 +60,10 @@ function fetchData() {
               console.log('Response data:', data);
               displayResult(data);
               saveResult(activeTab.url, data);  // Save the result to chrome.storage.local
-              // Show the infrastructure section
-              document.querySelector('.infrastructure-section').classList.remove('hidden');
+              // Show the infrastructure section (data is available only for Almaty)
+              if (data.city === 'Almaty') {
+                document.querySelector('.infrastructure-section').classList.remove('hidden');
+              }
               if(data.city === 'Almaty'){
                 fetchReportImage(data);
               }
@@ -143,6 +148,12 @@ function displayResult(data) {
       <strong style="font-size: 22px">Загрязненность воздуха: <span style="color: ${colorRgb}; font-size: 22px">${aq_index_numeric}</span></strong> 
     </div>` : '<p style="font-size:14px;color:#666">Данные о воздухе есть только для Алматы</p>';
 
+  if (city !== 'Almaty') {
+    document.getElementById('result').innerHTML =
+      '<p style="font-size:16px">AirWay пока работает только по Алматы: данные о воздухе и объектах рядом собраны для этого города.</p>';
+    return;
+  }
+
   const resultHtml = `
     <ul style="width: 300px">
       ${airQualityHtml}
@@ -168,7 +179,7 @@ function displayResult(data) {
 
 function saveResult(url, data) {
   const result = {};
-  result[url] = data;
+  result[url] = Object.assign({}, data, { cacheVersion: CACHE_VERSION, savedAt: Date.now() });
   console.log('Saving result for URL:', url, 'with data:', data);
   chrome.storage.local.set(result, function () {
     if (chrome.runtime.lastError) {
@@ -189,10 +200,15 @@ function displaySavedResult() {
       const url = activeTab.url;
 
       chrome.storage.local.get(url, function (result) {
-        if (result[url]) {
-          displayResult(result[url]);
-          // Show the infrastructure section
-          document.querySelector('.infrastructure-section').classList.remove('hidden');
+        const saved = result[url];
+        const fresh = saved && saved.cacheVersion === CACHE_VERSION &&
+          Date.now() - (saved.savedAt || 0) < 24 * 3600 * 1000;
+        if (fresh) {
+          displayResult(saved);
+          // Show the infrastructure section (only for Almaty)
+          if (saved.city === 'Almaty') {
+            document.querySelector('.infrastructure-section').classList.remove('hidden');
+          }
           resolve(true);
         } else {
           // Clear stored image data if URL does not match
@@ -259,6 +275,9 @@ function findInfrastructure() {
             if (response.status === 503) {
               return { count: null, unavailable: true };
             }
+            if (response.status === 422) {
+              return { count: null, outside: true };
+            }
             if (!response.ok) {
               throw new Error('Network response was not ok');
             }
@@ -282,8 +301,12 @@ function findInfrastructure() {
 }
 
 function displayInfrastructureResult(data) {
+  if (data.outside) {
+    document.getElementById('infrastructureResult').innerHTML = '<p>Поиск объектов пока работает только по Алматы</p>';
+    return;
+  }
   if (data.unavailable) {
-    document.getElementById('infrastructureResult').innerHTML = '<p>Картографический сервис не ответил, попробуйте ещё раз</p>';
+    document.getElementById('infrastructureResult').innerHTML = '<p>Данные об объектах временно недоступны</p>';
     return;
   }
   if (!data.count) {
@@ -292,7 +315,7 @@ function displayInfrastructureResult(data) {
   }
 
   const infrastructureHtml = `
-    <p>Кол-во найдено - ${data.count}</p>
+    <p>Найдено: ${data.count}</p>
   `;
 
   document.getElementById('infrastructureResult').innerHTML = infrastructureHtml;

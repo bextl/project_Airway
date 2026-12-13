@@ -22,8 +22,9 @@ info:
     ### Ограничения
     * Данные о воздухе — **выгрузка датчиков Sergek 2024 года**, только Алматы. Это не текущие замеры
       и не официальный индекс AQI: индекс считается по формуле команды `0.5·PM2.5 + 0.3·PM10 + 0.2·CO`.
-    * Объекты рядом считаются по открытым данным **OpenStreetMap** (Overpass API). Публичные серверы Overpass
-      бывают перегружены, поэтому первый запрос для новой точки может идти 10–30 секунд; повторный берётся из кэша.
+    * Объекты рядом считаются по **снимку OpenStreetMap по Алматы** (декабрь 2026, около 8 тыс. объектов),
+      который хранится на сервере. Живых запросов к публичным серверам OpenStreetMap нет: они часто перегружены,
+      поэтому мы убрали эту зависимость из сценария пользователя. Поиск объектов работает только по Алматы.
     * Сервер на бесплатном тарифе Render: после простоя первый запрос может идти около минуты.
 
     Учебный проект команды AirWay (2-е место, Almaty Ecology Tech Challenge 2024). Не связан с krisha.kz и Kolesa Group.
@@ -49,7 +50,8 @@ paths:
         координаты и отправляет их сюда.
 
         **Что делает сервер:** находит ближайший датчик Sergek (формула haversine), считает индекс загрязнения
-        и параллельно спрашивает у OpenStreetMap число парков в радиусе 800 м и зарядок для электромобилей в радиусе 500 м.
+        и по снимку OpenStreetMap считает парки в радиусе 800 м и зарядки для электромобилей в радиусе 500 м
+        (вне Алматы эти поля равны null).
       requestBody:
         required: true
         content:
@@ -191,19 +193,25 @@ paths:
                 properties:
                   count: { type: integer, example: 4 }
         '400':
-          description: Нет координат или неверный радиус
+          description: Нет координат, неизвестный objectType или неверный радиус
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               example: { "error": "distance must be between 50 and 3000 meters" }
-        '503':
-          description: |
-            Неизвестная категория или OpenStreetMap не ответил ни через одно зеркало.
-            Это продуктовое решение: лучше честно сказать «нет данных», чем показать 0.
+        '422':
+          description: Точка вне Алматы — по другим городам данных пока нет
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-              example: { "error": "Unknown category or map service unavailable" }
+              example: { "error": "Infrastructure search is available only for Almaty" }
+        '503':
+          description: |
+            Снимок данных не загрузился на сервере. Это продуктовое решение: лучше честно сказать
+            «нет данных», чем показать 0.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { "error": "Map data unavailable" }
   /health:
     get:
       tags: [Сервис]
@@ -213,7 +221,7 @@ paths:
           description: Сервер работает
           content:
             application/json:
-              example: { "status": "ok" }
+              example: { "status": "ok", "osm_almaty": { "source": "snapshot", "objects": 8065, "loaded_tags": 18, "total_tags": 18, "updated_at": "2026-12-13 18:26 UTC" } }
   /analyze/kolesa:
     post:
       tags: [Kolesa (архив 2024)]

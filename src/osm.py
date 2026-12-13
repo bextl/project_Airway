@@ -10,7 +10,6 @@ import math
 import os
 import threading
 import time
-from functools import lru_cache
 
 import requests
 
@@ -145,8 +144,9 @@ def _loader():
 
 
 def start_almaty_preload():
+    """Load the bundled snapshot. Live refresh (_loader) is not started: the data
+    is a dated snapshot, refreshed manually with scripts/update_osm_snapshot.py."""
     _load_snapshot()
-    threading.Thread(target=_loader, daemon=True, name="osm-almaty-preload").start()
 
 
 def almaty_status():
@@ -167,34 +167,18 @@ def _count_local(lat, lon, radius, tags):
 # ---------- public API ----------
 
 def count_objects(lat: float, lon: float, radius: int, query: str, timeout: int = 25):
-    """Return number of OSM objects of the given category within radius (m),
-    or None if the category is unknown or the map data is unavailable."""
+    """Number of OSM objects of the given category within radius (m) in Almaty,
+    counted locally from the bundled snapshot. Returns None for an unknown
+    category, a point outside Almaty, or if the snapshot is missing.
+    No live Overpass requests: public servers are often overloaded."""
     tags = resolve_category(query)
     if not tags:
         return None
     lat, lon, radius = float(lat), float(lon), int(radius)
-    if _in_almaty(lat, lon):
-        local = _count_local(lat, lon, radius, tags)
-        if local is not None:
-            return local
-    try:
-        return _count_live(round(lat, 4), round(lon, 4), radius, tuple(tags), timeout)
-    except _AllMirrorsFailed:
-        return None  # not cached, so the next request retries
+    if not _in_almaty(lat, lon):
+        return None
+    return _count_local(lat, lon, radius, tags)
 
 
-class _AllMirrorsFailed(Exception):
-    pass
-
-
-@lru_cache(maxsize=2048)
-def _count_live(lat, lon, radius, tags, timeout):
-    parts = "".join(f"nwr[{t}](around:{radius},{lat},{lon});" for t in tags)
-    data = _overpass(f"[out:json][timeout:{timeout}];({parts});out count;", timeout)
-    if data is None:
-        raise _AllMirrorsFailed()
-    elements = data.get("elements", [])
-    try:
-        return int(elements[0].get("tags", {}).get("total", 0)) if elements else 0
-    except (ValueError, IndexError, AttributeError):
-        raise _AllMirrorsFailed()
+def in_coverage(lat, lon):
+    return _in_almaty(float(lat), float(lon))

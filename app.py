@@ -7,7 +7,7 @@ from src.back_krisha import *
 from src.plotter import *
 from flask_cors import CORS
 from concurrent.futures import ThreadPoolExecutor
-from src.osm import count_objects, start_almaty_preload, almaty_status
+from src.osm import count_objects, start_almaty_preload, almaty_status, in_coverage, resolve_category
 
 app = Flask(__name__)
 CORS(app)  # Enable CORS for all routes
@@ -218,6 +218,8 @@ def find_objects():
     if not coords:
         return jsonify({"error": "Coordinates missing"}), 400
     object_to_search = data.get('objectType')
+    if not resolve_category(object_to_search):
+        return jsonify({"error": "unknown objectType"}), 400
     distance = data.get('distance')
     try:
         distance = int(distance)
@@ -225,6 +227,10 @@ def find_objects():
         return jsonify({"error": "distance must be an integer (meters)"}), 400
     if not 50 <= distance <= 3000:
         return jsonify({"error": "distance must be between 50 and 3000 meters"}), 400
+    try:
+        coords = {'lat': float(coords['lat']), 'lon': float(coords['lon'])}
+    except (KeyError, TypeError, ValueError):
+        return jsonify({"error": "coords must contain numeric lat and lon"}), 400
 
 
     two_gis_key = None
@@ -238,8 +244,10 @@ def find_objects():
     object_to_search
     )
 
+    if not in_coverage(coords['lat'], coords['lon']):
+        return jsonify({"error": "Infrastructure search is available only for Almaty"}), 422
     if number_of_objects is None:
-        return jsonify({"error": "Unknown category or map service unavailable"}), 503
+        return jsonify({"error": "Map data unavailable"}), 503
     return jsonify(count=number_of_objects)
 
 
