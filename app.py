@@ -7,25 +7,15 @@ from src.back_krisha import *
 from src.plotter import *
 from flask_cors import CORS
 from concurrent.futures import ThreadPoolExecutor
-from src.osm import count_objects
+from src.osm import count_objects, start_almaty_preload, almaty_status
 
 app = Flask(__name__)
 CORS(app)  # Enable CORS for all routes
 
 
-def _warm_cache():
-    """Warm the OSM cache for the example point used in /docs, so a reviewer's
-    first "Try it out" does not wait for slow public Overpass mirrors."""
-    import threading
-
-    def run():
-        for q, r in (("парк", 800), ("зарядка", 500), ("аптека", 500)):
-            count_objects(43.2389, 76.8897, r, q)
-
-    threading.Thread(target=run, daemon=True).start()
-
-
-_warm_cache()
+# Download OSM objects for Almaty once in the background and count them locally:
+# public Overpass servers are often overloaded.
+start_almaty_preload()
 
 
 @app.route("/docs")
@@ -50,7 +40,7 @@ def privacy():
 
 @app.route("/health")
 def health():
-    return jsonify(status="ok")
+    return jsonify(status="ok", osm_almaty=almaty_status())
 
 @app.route("/analyze/kolesa", methods=["POST"])
 def analyze_kolesa():

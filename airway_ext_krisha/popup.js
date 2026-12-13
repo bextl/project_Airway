@@ -12,6 +12,10 @@ function fetchData() {
   try {
     chrome.tabs.query({active: true, currentWindow: true}, function (tabs) {
       const activeTab = tabs[0];
+      if (!activeTab || !/^https:\/\/(www\.)?krisha\.kz\//.test(activeTab.url || '')) {
+        document.getElementById('result').innerHTML = '<p>Откройте объявление на krisha.kz и нажмите AirWay ещё раз</p>';
+        return;
+      }
 
       // Clear stored image data when a new listing is accessed
       chrome.storage.local.remove('reportImageData', function () {
@@ -27,7 +31,7 @@ function fetchData() {
         (results) => {
           if (chrome.runtime.lastError || !results || !results[0]) {
             console.error('Error executing script:', chrome.runtime.lastError);
-            document.getElementById('result').innerHTML = '<p>Error retrieving HTML content</p>';
+            document.getElementById('result').innerHTML = '<p>Не удалось прочитать страницу. Обновите её и попробуйте ещё раз</p>';
             return;
           }
           const htmlContent = results[0].result;
@@ -41,9 +45,10 @@ function fetchData() {
               },
               body: JSON.stringify({ url: activeTab.url, coords: parsedData.coords}), // Include HTML content in the body
             })
-            .then(response => {
+            .then(async response => {
               if (!response.ok) {
-                throw new Error('Network response was not ok');
+                const body = await response.text().catch(() => '');
+                throw new Error(`HTTP ${response.status}: ${body.slice(0, 120)}`);
               }
               return response.json();
             })
@@ -60,7 +65,9 @@ function fetchData() {
             })
             .catch(error => {
               console.error('Fetch error:', error);
-              document.getElementById('result').innerHTML = '<p>Возникла ошибка, попробуйте еще раз</p>';
+              const detail = `${error.message} · lat=${parsedData.coords.lat}, lon=${parsedData.coords.lon}`;
+              document.getElementById('result').innerHTML = '<p>Возникла ошибка, попробуйте еще раз</p>' +
+                '<p style="font-size:11px;color:#999;word-break:break-all">' + detail.replace(/</g, '&lt;') + '</p>';
             });
           } else {
             document.getElementById('result').innerHTML = '<p>Перейдите на страницу объявления для получения отчета</p>';
